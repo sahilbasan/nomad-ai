@@ -8,7 +8,7 @@ import ExploreSection from './components/ExploreSection'
 import TripCards from './components/TripCards'
 import VoiceModal from './components/VoiceModal'
 
-const API = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+const API = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const STORE = 'nomad.trips.v1'
 
 const SUGGESTIONS = [
@@ -279,7 +279,7 @@ export default function App() {
       const data = await res.json()
       reply = { role: 'assistant', content: data.reply, cards: data.cards || [], options: data.options || [] }
     } catch {
-      reply = { role: 'assistant', error: true, content: `I can't reach the Nomad server at ${API}. Start the backend (uvicorn main:app --reload in /backend) and send that again.` }
+      reply = { role: 'assistant', error: true, content: `I can't reach the Nomad server${API ? ` at ${API}` : ''}. Check that the API is running and send that again.` }
     }
     const record = { id, title, messages: [...withUser, reply], updatedAt: Date.now() }
     commit(record)

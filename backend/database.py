@@ -8,7 +8,7 @@ import time
 from typing import Any, Optional
 
 CACHE_TTL_SECONDS = 24 * 60 * 60
-_DB_PATH = os.path.join(os.path.dirname(__file__), "nomad_cache.db")
+_DB_PATH = "/tmp/nomad_cache.db" if os.environ.get("VERCEL") else os.path.join(os.path.dirname(__file__), "nomad_cache.db")
 _lock = threading.Lock()
 _conn = sqlite3.connect(_DB_PATH, check_same_thread=False)
 _conn.execute("CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts REAL NOT NULL)")
