@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Nomad. Your travel buddy
 
 Monorepo: `backend/` (FastAPI) and `frontend/` (React + Vite + Tailwind).
@@ -43,34 +42,3 @@ kept in localStorage as a guest.
 
 Places are resolved with Open-Meteo's free geocoder (no key needed), preferring India and the most populous match,
 with a built-in list of popular cities as an offline fallback. `GEOAPIFY_API_KEY` is only for real hotel names.
-=======
-# nomad-ai
-Nomad — Your travel buddy: An AI-powered full-stack travel planner built with React, FastAPI, and Supabase that crafts budget-optimized itineraries, compares stays, trains, buses, and flights, and features an interactive destination showcase.
-
-# Nomad. — Your Travel Buddy 🌍
-
-An AI-powered conversational travel planner built with **React**, **FastAPI**, and **Supabase**. Plan end-to-end trips by budget, compare stays, trains, buses, and flights, check live weather and currency rates, and browse destinations through an interactive Explore showcase.
-
-## ✨ Key Features
-- **AI Budget & Itinerary Planner:** Extracts destination, dates, travelers, and budget constraints from natural prompts to generate day-by-day plans.
-- **Multi-Modal Travel Comparison:** Compares budget hotels, trains, buses, and flights with clear budget breakdowns.
-- **Interactive Explore Showcase:** Full-bleed animated destination carousel that launches trip planning in one click.
-- **Live Weather & Currency:** Integrates real-time weather forecasts and currency conversion with offline fallback support.
-- **Authentication & Trip Sync:** Supports Gmail (Google OAuth) and Email/Password login via Supabase, plus guest mode with local storage.
-
-## 🛠️ Tech Stack
-- **Frontend:** React, Vite, Tailwind CSS, Framer Motion, Lucide Icons, Supabase Auth
-- **Backend:** Python, FastAPI, OpenAI-compatible Tool Calling (OpenRouter / Groq), SQLite
-- **APIs:** Geoapify, Open-Meteo, ExchangeRate-API
-
-## 🚀 Quick Start
-
-### 1. Backend
-```bash
-cd backend
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
-uvicorn main:app --reload
->>>>>>> d113ec5119b6ab2d31f898e33f94e1e9a0da545c

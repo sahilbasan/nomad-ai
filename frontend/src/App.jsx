@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUp, Menu } from 'lucide-react'
+import { AnimatePresence, motion, useMotionValue, useSpring } from 'framer-motion'
+import { ArrowUp, AudioLines, Menu } from 'lucide-react'
 import { supabase } from './supabaseClient'
 import Sidebar, { CompassMark } from './components/Sidebar'
 import AuthModal from './components/AuthModal'
 import ExploreSection from './components/ExploreSection'
 import TripCards from './components/TripCards'
-import SplashReveal from './components/SplashReveal'
+import VoiceModal from './components/VoiceModal'
 
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 const STORE = 'nomad.trips.v1'
@@ -109,6 +109,47 @@ function WelcomeHeader() {
   )
 }
 
+function AmbientRippleBackdrop({ ripples, cursorX, cursorY, active }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      <motion.div
+        animate={{ x: [0, 35, -20, 0], y: [0, -25, 20, 0], scale: [1, 1.08, 0.96, 1] }}
+        transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-[#76FA4E]/25 blur-[110px]"
+      />
+      <motion.div
+        animate={{ x: [0, -40, 25, 0], y: [0, 30, -20, 0], scale: [1, 0.94, 1.06, 1] }}
+        transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -bottom-32 -right-24 h-[480px] w-[480px] rounded-full bg-[#B5D376]/35 blur-[120px]"
+      />
+      <div className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full bg-[#76FA4E]/15 blur-[95px]" />
+
+      <div className="absolute inset-0 bg-canvas/55 backdrop-blur-2xl" />
+
+      <motion.div
+        style={{ x: cursorX, y: cursorY }}
+        animate={{ opacity: active ? 1 : 0 }}
+        transition={{ duration: 0.25 }}
+        className="absolute -left-36 -top-36 h-72 w-72 rounded-full bg-[#76FA4E]/25 blur-3xl"
+      />
+
+      <AnimatePresence>
+        {ripples.map((r) => (
+          <motion.span
+            key={r.id}
+            initial={{ opacity: 0.55, scale: 0.15 }}
+            animate={{ opacity: 0, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.35, ease: [0.16, 1, 0.3, 1] }}
+            style={{ left: r.x - 110, top: r.y - 110 }}
+            className="absolute h-[220px] w-[220px] rounded-full border border-[#76FA4E]/60 shadow-[0_0_24px_rgba(118,250,78,0.25)]"
+          />
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 export default function App() {
   const [session, setSession] = useState(null)
   const [conversations, setConversations] = useState(loadLocal)
@@ -118,20 +159,55 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
-  const [showSplash, setShowSplash] = useState(true)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [ripples, setRipples] = useState([])
+  const [hoveringCanvas, setHoveringCanvas] = useState(false)
   const endRef = useRef(null)
   const areaRef = useRef(null)
+  const lastRippleRef = useRef(0)
+
+  const rawX = useMotionValue(-500)
+  const rawY = useMotionValue(-500)
+  const cursorX = useSpring(rawX, { stiffness: 120, damping: 22 })
+  const cursorY = useSpring(rawY, { stiffness: 120, damping: 22 })
 
   const user = session?.user || null
   const token = session?.access_token
   const active = conversations.find((c) => c.id === activeId) || null
   const messages = active?.messages || []
 
+  const spawnRipple = useCallback((x, y) => {
+    const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    setRipples((prev) => [...prev.slice(-10), { id, x, y }])
+    setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id))
+    }, 1400)
+  }, [])
+
+  const handleCanvasMove = useCallback((e) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    rawX.set(x)
+    rawY.set(y)
+
+    const now = performance.now()
+    if (now - lastRippleRef.current > 140) {
+      lastRippleRef.current = now
+      spawnRipple(x, y)
+    }
+  }, [rawX, rawY, spawnRipple])
+
+  const handleCanvasClick = useCallback((e) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    spawnRipple(e.clientX - rect.left, e.clientY - rect.top)
+  }, [spawnRipple])
+
   useEffect(() => {
     try {
       localStorage.setItem(STORE, JSON.stringify(conversations))
     } catch {
-      /* storage full or unavailable: trips stay in memory for this session */
+      /* storage full or unavailable */
     }
   }, [conversations])
 
@@ -183,7 +259,7 @@ export default function App() {
 
   const send = async (text, fresh = false) => {
     const content = text.trim()
-    if (!content || busy) return
+    if (!content || busy) return ''
     const base = fresh ? null : active
     const id = base?.id || uid()
     const title = base?.title || content.slice(0, 48)
@@ -209,6 +285,7 @@ export default function App() {
     commit(record)
     setBusy(false)
     if (!reply.error) pushRemote(record)
+    return reply.content
   }
 
   const remove = (id) => {
@@ -240,10 +317,6 @@ export default function App() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      <AnimatePresence>
-        {showSplash && <SplashReveal onComplete={() => setShowSplash(false)} />}
-      </AnimatePresence>
-
       <Sidebar
         conversations={conversations} activeId={activeId} view={view} user={user} open={menuOpen}
         onNew={startNew} onSelect={(id) => { setActiveId(id); setView('chat'); setMenuOpen(false) }} onDelete={remove}
@@ -252,7 +325,22 @@ export default function App() {
         onGoogle={googleSignIn} onSignOut={() => supabase?.auth.signOut()} onClose={() => setMenuOpen(false)}
       />
 
-      <main className="relative flex min-w-0 flex-1 flex-col bg-canvas">
+      <main
+        onMouseMove={handleCanvasMove}
+        onMouseEnter={() => setHoveringCanvas(true)}
+        onMouseLeave={() => setHoveringCanvas(false)}
+        onClick={handleCanvasClick}
+        className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas"
+      >
+        {view !== 'explore' && (
+          <AmbientRippleBackdrop
+            ripples={ripples}
+            cursorX={cursorX}
+            cursorY={cursorY}
+            active={hoveringCanvas}
+          />
+        )}
+
         <button onClick={() => setMenuOpen(true)} className="absolute left-3 top-3 z-20 rounded-xl bg-white/90 p-2.5 text-forest shadow md:hidden" aria-label="Open menu">
           <Menu size={20} />
         </button>
@@ -261,14 +349,18 @@ export default function App() {
           <ExploreSection onPlan={planFromExplore} />
         ) : (
           <>
-            <div ref={areaRef} className="scroll-soft flex-1 overflow-y-auto px-4 pb-4 pt-16 md:px-8 md:pt-8">
+            <div ref={areaRef} className="scroll-soft relative z-10 flex-1 overflow-y-auto px-4 pb-4 pt-16 md:px-8 md:pt-8">
               {messages.length === 0 ? (
                 <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center pb-10">
                   <WelcomeHeader />
                   <p className="mt-3 max-w-md text-base text-moss">Tell me where you're headed. I'll compare stays, trains, buses and flights, and work out what it will cost.</p>
                   <div className="mt-8 grid gap-3 sm:grid-cols-2">
                     {SUGGESTIONS.map((s) => (
-                      <button key={s} onClick={() => send(s)} className="rounded-2xl border border-line bg-white p-4 text-left text-sm font-semibold leading-snug transition-colors hover:border-forest">
+                      <button
+                        key={s}
+                        onClick={() => send(s)}
+                        className="rounded-2xl border border-line/80 bg-white/75 p-4 text-left text-sm font-semibold leading-snug backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-forest hover:bg-white/95 hover:shadow-md"
+                      >
                         {s}
                       </button>
                     ))}
@@ -280,18 +372,18 @@ export default function App() {
                     <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}
                       className={m.role === 'user' ? 'flex justify-end' : 'flex gap-3'}>
                       {m.role === 'user' ? (
-                        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-forest px-4 py-2.5 text-sm text-white">{m.content}</div>
+                        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-forest px-4 py-2.5 text-sm text-white shadow-sm">{m.content}</div>
                       ) : (
                         <>
                           <div className="mt-0.5 shrink-0"><CompassMark size={28} /></div>
                           <div className="min-w-0 flex-1 text-sm">
-                            <div className={m.error ? 'rounded-xl bg-red-50 px-3 py-2 text-red-700' : ''}><RichText text={m.content} /></div>
+                            <div className={m.error ? 'rounded-xl bg-red-50/90 px-3 py-2 text-red-700 backdrop-blur-sm' : ''}><RichText text={m.content} /></div>
                             <TripCards cards={m.cards} />
                             {i === messages.length - 1 && !busy && m.options?.length > 0 && (
                               <div className="mt-3 flex flex-wrap gap-2">
                                 {m.options.map((o) => (
                                   <button key={o} onClick={() => send(o)}
-                                    className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-forest transition-colors hover:border-forest hover:bg-lime">
+                                    className="rounded-full border border-line bg-white/80 px-4 py-2 text-sm font-semibold text-forest backdrop-blur-sm transition-colors hover:border-forest hover:bg-lime">
                                     {o}
                                   </button>
                                 ))}
@@ -308,13 +400,23 @@ export default function App() {
               )}
             </div>
 
-            <div className="px-4 pb-4 md:px-8 md:pb-6">
-              <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-3xl border border-line bg-white p-2 pl-5 shadow-sm focus-within:border-forest">
+            <div className="relative z-10 px-4 pb-4 md:px-8 md:pb-6">
+              <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-3xl border border-line/80 bg-white/80 p-2 pl-5 shadow-sm backdrop-blur-md focus-within:border-forest focus-within:bg-white/95">
                 <textarea
                   value={input} onChange={grow} onKeyDown={onKey} rows={1} aria-label="Message Nomad"
                   placeholder="Ask about a trip, a route or a budget"
                   className="max-h-40 flex-1 resize-none bg-transparent py-2.5 text-sm outline-none placeholder:text-moss/60"
                 />
+                <button
+                  type="button"
+                  onClick={() => setVoiceOpen(true)}
+                  disabled={busy}
+                  aria-label="Talk to Nomad Live"
+                  title="Nomad Live Voice"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-forest transition-all hover:scale-105 hover:border-forest hover:bg-lime/40 disabled:opacity-40"
+                >
+                  <AudioLines size={19} strokeWidth={2.3} />
+                </button>
                 <button onClick={() => send(input)} disabled={!input.trim() || busy} aria-label="Send"
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lime text-forest transition-colors hover:bg-lime-hover disabled:opacity-40">
                   <ArrowUp size={20} strokeWidth={3} />
@@ -326,6 +428,15 @@ export default function App() {
       </main>
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+
+      <AnimatePresence>
+        {voiceOpen && (
+          <VoiceModal
+            onClose={() => setVoiceOpen(false)}
+            onTurn={(spokenText) => send(spokenText)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
